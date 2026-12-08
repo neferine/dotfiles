@@ -75,35 +75,59 @@ install_packages() {
     fi
 }
 
+link_pkg() {
+    local src_dir="$1" dest_dir="$2"
+    [ -d "$src_dir" ] || return
+
+    while IFS= read -r -d '' src; do
+        rel="${src#"$src_dir"/}"
+        target="$dest_dir/$rel"
+
+        if [ -e "$target" ] && [ "$(readlink -f "$target")" = "$(readlink -f "$src")" ]; then
+            echo "ok:       $target"
+            continue
+        fi
+
+        if [ -e "$target" ] || [ -L "$target" ]; then
+            backup_rel="${target#"$HOME"/}"
+            mkdir -p "$BACKUP/$(dirname "$backup_rel")"
+            mv "$target" "$BACKUP/$backup_rel"
+            echo "backed up: $target -> $BACKUP/$backup_rel"
+        fi
+
+        parent_dir="$(dirname "$target")"
+        check_dir="$parent_dir"
+        while [ "$check_dir" != "$HOME" ] && [ "$check_dir" != "/" ]; do
+            if [ -L "$check_dir" ] && [ ! -e "$check_dir" ]; then
+                rm "$check_dir"
+            fi
+            check_dir="$(dirname "$check_dir")"
+        done
+        mkdir -p "$parent_dir"
+        ln -s "$src" "$target"
+        echo "linked:    $target -> $src"
+    done < <(find "$src_dir" -type f -print0)
+}
+
 link_dotfiles() {
-    for pkg in "$DOTFILES"/*/; do
-        pkg_name="$(basename "$pkg")"
-        [ "$pkg_name" = ".git" ] && continue
-
-        [ "$pkg_name" = "librewolf" ] && continue
-
-        [ "$pkg_name" = "xorg" ] && continue
-
-        while IFS= read -r -d '' src; do
-            rel="${src#"$pkg"}"
-            target="$HOME/$rel"
-
-            if [ -e "$target" ] && [ "$(readlink -f "$target")" = "$(readlink -f "$src")" ]; then
-                echo "ok:       ~/$rel"
-                continue
-            fi
-
-            if [ -e "$target" ] || [ -L "$target" ]; then
-                mkdir -p "$BACKUP/$(dirname "$rel")"
-                mv "$target" "$BACKUP/$rel"
-                echo "backed up: ~/$rel -> $BACKUP/$rel"
-            fi
-
-            mkdir -p "$(dirname "$target")"
-            ln -s "$src" "$target"
-            echo "linked:    ~/$rel -> $src"
-        done < <(find "$pkg" -type f -print0)
-    done
+    link_pkg "$DOTFILES/bash" "$HOME"
+    link_pkg "$DOTFILES/i3" "$HOME/.config/i3"
+    link_pkg "$DOTFILES/i3status" "$HOME/.config/i3status"
+    link_pkg "$DOTFILES/i3blocks" "$HOME/.config/i3blocks"
+    link_pkg "$DOTFILES/ghostty" "$HOME/.config/ghostty"
+    link_pkg "$DOTFILES/emacs" "$HOME/.config/emacs"
+    link_pkg "$DOTFILES/scripts" "$HOME/.local/bin"
+    link_pkg "$DOTFILES/nimenu" "$HOME/.config/nimenu"
+    link_pkg "$DOTFILES/thunar" "$HOME/.config/Thunar"
+    link_pkg "$DOTFILES/gtk/gtk-3.0" "$HOME/.config/gtk-3.0"
+    link_pkg "$DOTFILES/gtk/gtk-4.0" "$HOME/.config/gtk-4.0"
+    link_pkg "$DOTFILES/zed" "$HOME/.config/zed"
+    link_pkg "$DOTFILES/spicetify" "$HOME/.config/spicetify"
+    link_pkg "$DOTFILES/picom" "$HOME/.config/picom"
+    link_pkg "$DOTFILES/flameshot" "$HOME/.config/flameshot"
+    link_pkg "$DOTFILES/fastfetch" "$HOME/.config/fastfetch"
+    # librewolf/ is linked manually into the profile's chrome/ dir.
+    # xorg/ installs to /etc via xorg/install.sh.
 }
 
 INSTALL_PACKAGES=1
