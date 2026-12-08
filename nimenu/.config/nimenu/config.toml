@@ -1,0 +1,165 @@
+[general]
+height = 1
+empty_module = "app"
+default_module = "gg"
+alternative_module = ""
+control_module = ""
+exec_cmd = "sh -c"
+vi_mode = false
+terminal_cmd = "ghostty"
+
+[interface]
+layout = "single"
+prompt_sign = ""
+prompt_sign_color = "#5F9E8B"
+gap_after_input = "    "
+input_width = 36
+input_bg_color = ""
+overflow_left = "‹"
+overflow_right = "›"
+padding = [0, 0, 0, 1]
+background_color = "#282828"
+text_color = "#EBE6DF"
+separator = ", "
+separator_color = "#8EA3A0"
+prefix_color = "#5F9E8B"
+description_color = "#EBE6DF"
+selection_bg = "#5F9E8B"
+selection_fg = "#EBE6DF"
+selection_marker = "▌ "
+selection_marker_color = "#EBE6DF"
+icon_color = "#C8BFAE"
+hint_color = "#C8BFAE"
+error_color = "#B95538"
+empty_text = "no matches"
+
+show_icons = true
+show_hint = true
+show_selection_marker = false
+item_trailing_space = false
+selection_bold = true
+
+[window]
+terminal = ""
+font_family = "Iosevka Nerd Font"
+font_size = 12
+width_columns = 213
+height_rows = 1
+decorations = false
+border_width = 0
+internal_border = 5
+padding_x = 0
+padding_y = 0
+background_color = ""
+
+
+[[modules]]
+description = "google search"
+prefix = "gg"
+cmd = "xdg-open 'https://www.google.com/search?q={}'"
+with_argument = true
+url_encode = true
+unbind_proc = true
+icon = "\uF0AC"
+
+[[modules]]
+description = "desktop programs"
+prefix = "app"
+kind = "apps"
+icon = "\uF009"
+
+[[modules]]
+description = "power menu"
+prefix = "po"
+kind = "choices"
+icon = "\uF011"
+
+[[modules.choices]]
+label = "reboot"
+cmd = "systemctl reboot"
+icon = "\uF021"
+
+[[modules.choices]]
+label = "shutdown"
+cmd = "systemctl poweroff"
+icon = "\uF011"
+
+[[modules.choices]]
+label = "logout"
+cmd = "loginctl terminate-session \"$(loginctl session-status | head -n1 | awk '{print $1}')\""
+icon = "\uF08B"
+
+[[modules.choices]]
+label = "suspend"
+cmd = "systemctl suspend"
+icon = "\uF186"
+
+[[modules.choices]]
+label = "hibernate"
+cmd = "systemctl hibernate"
+icon = "\uF186"
+
+[[modules.choices]]
+label = "lock"
+cmd = "~/.local/bin/i3lock-themed"
+icon = "\uF023"
+
+[[modules]]
+description = "run commands"
+prefix = "sh"
+cmd = "{}"
+with_argument = true
+unbind_proc = true
+icon = "\uF120"
+
+[[modules]]
+description = "search archwiki"
+prefix = "aw"
+cmd = "xdg-open 'https://wiki.archlinux.org/index.php?search={}'"
+with_argument = true
+url_encode = true
+unbind_proc = true
+icon = "\uF02D"
+
+[[modules]]
+description = "search packages"
+prefix = "pac"
+cmd = "xdg-open 'https://archlinux.org/packages/?q={}'"
+with_argument = true
+url_encode = true
+unbind_proc = true
+icon = "\uF1B2"
+
+[[modules]]
+description = "search the AUR"
+prefix = "aur"
+cmd = "xdg-open 'https://aur.archlinux.org/packages?K={}'"
+with_argument = true
+url_encode = true
+unbind_proc = true
+icon = "\uF1B2"
+
+[[modules]]
+description = "cambridge dict"
+prefix = "dc"
+cmd = "xdg-open 'https://dictionary.cambridge.org/dictionary/english/{}'"
+with_argument = true
+url_encode = true
+unbind_proc = true
+icon = "\uF0AC"
+
+[[modules]]
+description = "open files (fzf)"
+prefix = "fo"
+cmd = """
+find $HOME -type f -not -path '*/.cache/*' 2>/dev/null | fzf --cycle --gutter ' ' --color 'pointer:1,info:8,separator:8,scrollbar:0' | setsid -f xargs -r -I [] xdg-open '[]'
+"""
+icon = "\uF15B"
+
+[[modules]]
+description = "open dirs (yazi)"
+prefix = "yz"
+cmd = """
+find $HOME -type d -not -path '*/.cache/*' 2>/dev/null | fzf --cycle --gutter ' ' --color 'pointer:1,info:8,separator:8,scrollbar:0' | xargs -r -I [] setsid -f "$(echo $TERM | sed 's/xterm-//g')" -e yazi '[]'
+"""
+icon = "\uF07B"

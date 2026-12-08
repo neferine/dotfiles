@@ -1,0 +1,34 @@
+{
+    "$schema": "https://github.com/fastfetch-cli/fastfetch/raw/dev/doc/json_schema.json",
+    "logo": null,
+
+    "display": {
+        "size": {
+            "maxPrefix": "MB",
+            "ndigits": 0,
+            "spaceBeforeUnit": "never"
+        }
+    },
+    "modules": [
+        "title",
+        "os",
+        {
+            "type": "kernel",
+            "format": "{release}"
+        },
+        "uptime",
+        {
+            "type": "packages",
+            "combined": true
+        },
+        "shell",
+        {
+            "type": "wm",
+            "key": "WM"
+        },
+        {
+            "type": "memory",
+            "format": "{used} / {total}"
+        }
+    ]
+}

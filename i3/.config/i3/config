@@ -1,0 +1,9 @@
+include ~/.config/i3/config.d/variables.conf
+include ~/.config/i3/config.d/colors.generated.conf
+include ~/.config/i3/config.d/theme.conf
+include ~/.config/i3/config.d/appearance.conf
+include ~/.config/i3/config.d/autostart.conf
+include ~/.config/i3/config.d/keybinds.conf
+include ~/.config/i3/config.d/resize-mode.conf
+include ~/.config/i3/config.d/bar.conf
+include ~/.config/i3/config.d/window-rules.conf

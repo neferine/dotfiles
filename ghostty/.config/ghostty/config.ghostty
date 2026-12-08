@@ -1,0 +1,12 @@
+font-family = Iosevka Nerd Font Mono
+font-size = 11
+
+gtk-titlebar = false
+
+gtk-custom-css = ~/.config/ghostty/custom.css
+
+keybind = alt+t=new_tab
+keybind = alt+w=close_tab:this
+
+window-theme = dark
+config-file = /home/nim/.config/ghostty/colors.generated

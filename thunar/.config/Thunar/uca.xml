@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<actions>
+<action>
+	<icon>utilities-terminal</icon>
+	<name>Open Terminal Here</name>
+	<submenu></submenu>
+	<unique-id>1796532414129469-1</unique-id>
+	<command>ghostty --working-directory=%f</command>
+	<description>Open Ghostty in this directory</description>
+	<range></range>
+	<patterns>*</patterns>
+	<startup-notify/>
+	<directories/>
+</action>
+<action>
+	<icon>preferences-desktop-wallpaper</icon>
+	<name>Set Wallpaper</name>
+	<submenu></submenu>
+	<unique-id>1796532414129469-2</unique-id>
+	<command>xwallpaper --zoom %f</command>
+	<description>Set this image as wallpaper</description>
+	<range></range>
+	<patterns>*</patterns>
+	<startup-notify/>
+	<image-files/>
+</action>
+</actions>

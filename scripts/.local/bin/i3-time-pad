@@ -1,0 +1,58 @@
+#!/usr/bin/env python3
+"""Trailing spacer that horizontally centres the [time] block in i3bar.
+
+i3bar only has left/right block alignment (align=center is ignored in
+4.25), so centring is done arithmetically: this block sits after [time]
+and before [battery] in the right-aligned group and emits enough
+spaces that the time text's centre lands on the screen centre:
+    spacer_px = screen_w/2 - date_px/2 - battery_px - RIGHT_OFFSET
+CHAR_W (7.36px) is calibrated from screenshots of the bar; RIGHT_OFFSET
+absorbs unmodelled separator/block padding and is tuned by measuring
+the centred time position in a screenshot.
+"""
+import json
+import subprocess
+
+CHAR_W = 7.36
+RIGHT_OFFSET = -14
+
+
+def screen_width():
+    try:
+        out = subprocess.run(["i3-msg", "-t", "get_outputs"],
+                             capture_output=True, text=True, timeout=3)
+        outputs = json.loads(out.stdout)
+        for o in outputs:
+            if o.get("primary"):
+                return o["rect"]["width"]
+        return outputs[0]["rect"]["width"]
+    except (OSError, subprocess.SubprocessError, json.JSONDecodeError, IndexError):
+        return 1920
+
+
+def date_string():
+    try:
+        out = subprocess.run(["date", "+%-I:%M %p"],
+                             capture_output=True, text=True, timeout=3)
+        return out.stdout.rstrip("\n")
+    except (OSError, subprocess.SubprocessError):
+        return ""
+
+
+def battery_len():
+    try:
+        cap = open("/sys/class/power_supply/BAT1/capacity").read().strip()
+        return len(cap) + 1
+    except OSError:
+        return 0
+
+
+def main():
+    date_px = len(date_string()) * CHAR_W
+    battery_px = battery_len() * CHAR_W
+    spacer_px = screen_width() / 2 - date_px / 2 - battery_px - RIGHT_OFFSET
+    print(" " * max(0, int(spacer_px // CHAR_W)))
+
+
+if __name__ == "__main__":
+    main()

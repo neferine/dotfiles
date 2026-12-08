@@ -1,0 +1,66 @@
+/* ==UserStyle==
+@name           Teal & Clay — Color Theme
+@namespace      github.com/nim/dotfiles
+@version        2.0.0
+@description    Color-only dark theme: black background, warm text, teal accent
+@author         nim
+@license        MIT
+@preprocessor   default
+@var color dt-bg      "Page background"     #000000
+@var color dt-text    "Text"                #EBE6DF
+@var color dt-muted   "Muted text"          #C8BFAE
+@var color dt-accent  "Teal accent"         #8EA3A0
+@var color dt-border  "Borders / inactive"  #333333
+==/UserStyle== */
+
+@-moz-document regexp("https?://.*") {
+    :root {
+        color-scheme: dark !important;
+        accent-color: var(--dt-accent) !important;
+
+        --tc-deep-teal: #1F5A5C;
+        --tc-misted-teal: #8EA3A0;
+        --tc-warm-greige: #EBE6DF;
+        --tc-soft-stone: #C8BFAE;
+        --tc-ember-clay: #B95538;
+    }
+
+    *,
+    *::before,
+    *::after {
+        border-radius: 0 !important;
+    }
+
+    html {
+        background-color: var(--dt-bg) !important;
+    }
+
+    body {
+        background-color: var(--dt-bg) !important;
+        color: var(--dt-text) !important;
+        caret-color: var(--dt-accent) !important;
+    }
+
+    a:link {
+        color: var(--dt-accent) !important;
+    }
+
+    a:visited {
+        color: var(--dt-muted) !important;
+    }
+
+    a:hover,
+    a:focus,
+    a:active {
+        color: var(--dt-text) !important;
+    }
+
+    ::selection {
+        background-color: var(--dt-accent) !important;
+        color: var(--dt-bg) !important;
+    }
+
+    * {
+        scrollbar-color: var(--dt-border) var(--dt-bg) !important;
+    }
+}

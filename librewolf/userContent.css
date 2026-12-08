@@ -1,0 +1,22 @@
+@-moz-document url-prefix("moz-extension://1d6ea20c-5580-4ad3-869e-882428ff5610/") {
+  #root.root {
+    --general-border-radius: 0 !important;
+    --tabs-border-radius: 0 !important;
+    --btn-border-radius: 0 !important;
+
+    --s-frame-bg: #282828 !important;
+    --s-frame-fg: #EBE6DF !important;
+    --s-toolbar-bg: #282828 !important;
+    --s-toolbar-fg: #EBE6DF !important;
+    --s-toolbar-border: #333333 !important;
+    --s-popup-bg: #282828 !important;
+    --s-popup-fg: #EBE6DF !important;
+    --s-popup-border: #333333 !important;
+
+    --tabs-normal-fg: #C8BFAE !important;
+    --s-act-el-bg: #333333 !important;
+    --s-act-el-fg: #EBE6DF !important;
+    --s-act-el-border: #5F9E8B !important;
+    --s-accent: #5F9E8B !important;
+  }
+}

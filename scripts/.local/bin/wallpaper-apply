@@ -1,0 +1,14 @@
+#!/bin/sh
+state_dir="$HOME/.local/state/wallpaper"
+state_file="$state_dir/current"
+default="$HOME/Pictures/Wallpapers/nefwal.png"
+[ -f "$default" ] || default="$HOME/Pictures/Wallpapers/lotus.png"
+
+img="$default"
+if [ -f "$state_file" ]; then
+    remembered=$(cat "$state_file")
+    [ -f "$remembered" ] && img="$remembered"
+fi
+
+[ -f "$img" ] || exit 0
+exec /usr/bin/xwallpaper --zoom "$img"

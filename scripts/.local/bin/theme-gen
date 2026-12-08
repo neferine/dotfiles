@@ -1,0 +1,739 @@
+#!/usr/bin/env python3
+"""theme-gen — generate the desktop palette from the current wallpaper.
+
+Usage:
+    theme-gen [--preview] [wallpaper]
+
+No path: use the remembered wallpaper (~/.local/state/wallpaper/current,
+recorded by the xwallpaper wrapper). Live mode only generates for
+wallpapers inside ~/Pictures/Wallpapers; anything else (or a "bland"
+wallpaper: ≥85% near-grey pixels and mean saturation ≤0.15, measured on
+a 64×64 downscale) falls back to the Teal & Clay anchor palette.
+Vibrant wallpapers are palettised with Matugen (--prefer saturation,
+dark scheme) and mapped to semantic roles with taste clamps: always a
+dark background, saturation caps, urgent forced into the red hue range,
+and contrast floors checked before anything is written. On any failure
+the previous generated files are restored.
+
+Writes (atomically, with backups under ~/.local/state/theme/backup-*):
+  ~/.config/i3/config.d/colors.generated.conf   (i3 variables, included
+                                                 by the main i3 config)
+  ~/.config/ghostty/colors.generated            (included at the end of
+                                                 config.ghostty)
+  ~/.local/state/theme/palette.sh               (sourced by launcher scripts)
+  ~/.config/flameshot/flameshot.ini             (colour keys only)
+  ~/.config/nimenu/config.toml                  ([interface] colours only)
+  ~/.config/i3status/config                     (good/degraded/bad colours)
+  ~/.config/gtk-3.0/gtk.css                     (@define-color values)
+  ~/.config/zed/themes/teal-clay.json           (rendered from the
+                                                 committed .base.json)
+  ~/.config/emacs/themes/teal-clay-theme.el     (rendered from the
+                                                 committed .base.el)
+  ~/.config/spicetify/Themes/TealClay/color.ini ([wallpaper] section)
+  ~/.config/spicetify/config-xpui.ini           (selects [wallpaper])
+  ~/.config/librewolf/<profile>/chrome/userChrome.css and userContent.css
+                                                 (colour custom properties)
+Then validates the i3 config, reloads i3, and runs `spicetify apply
+--no-restart` when the Spotify colours changed. A running Emacs daemon
+reloads the generated theme immediately. Ghostty picks the new palette
+up on its config-reload keybind (Ctrl+Shift+,) or new windows;
+launchers, Thunar/GTK apps, Zed and LibreWolf pick it up on
+restart/new window.
+
+--preview prints the verdict + roles and writes nothing (and ignores
+the ~/Pictures/Wallpapers restriction, for testing arbitrary images).
+The weekday AM/PM colour cycle and picom opacity rules are themed
+separately and intentionally not touched here.
+"""
+import argparse
+import colorsys
+import fcntl
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+HOME = Path.home()
+PIC_DIR = (HOME / "Pictures" / "Wallpapers").resolve()
+STATE_FILE = HOME / ".local/state/wallpaper/current"
+THEME_STATE = HOME / ".local/state/theme"
+PALETTE_SH = THEME_STATE / "palette.sh"
+SOURCE_TXT = THEME_STATE / "source.txt"
+LOG_FILE = THEME_STATE / "theme-gen.log"
+I3_OUT = HOME / ".config/i3/config.d/colors.generated.conf"
+GHOST_OUT = HOME / ".config/ghostty/colors.generated"
+FLAMESHOT_INI = HOME / ".config/flameshot/flameshot.ini"
+NIMENU_INI = HOME / ".config/nimenu/config.toml"
+I3STATUS_CFG = HOME / ".config/i3status/config"
+GTK_CSS = HOME / ".config/gtk-3.0/gtk.css"
+ZED_OUT = HOME / ".config/zed/themes/teal-clay.json"
+ZED_BASE = HOME / ".config/zed/themes/teal-clay.base.json"
+EMACS_OUT = HOME / ".config/emacs/themes/teal-clay-theme.el"
+EMACS_BASE = HOME / ".config/emacs/themes/teal-clay.base.el"
+SPOTIFY_INI = HOME / ".config/spicetify/Themes/TealClay/color.ini"
+SPOTIFY_CFG = HOME / ".config/spicetify/config-xpui.ini"
+LW_PROFILES = HOME / ".config/librewolf/librewolf"
+
+ANCHOR_ROLES = {
+    "bg_bar": "#282828",
+    "bg_surface": "#1a1715",
+    "fg": "#EBE6DF",
+    "fg_muted": "#C8BFAE",
+    "faded": "#8EA3A0",
+    "accent": "#5F9E8B",
+    "accent_deep": "#1F5A5C",
+    "on_accent": "#EBE6DF",
+    "inactive": "#333333",
+    "urgent": "#B95538",
+    "border_variant": "#2a2a2a",
+    "disabled": "#6b625a",
+}
+
+
+def hex_to_rgb(hx):
+    return tuple(int(hx[i:i + 2], 16) / 255 for i in (1, 3, 5))
+
+
+def rgb_to_hex(rgb):
+    return "#%02x%02x%02x" % tuple(round(c * 255) for c in rgb)
+
+
+def hsl_hex(h, l, s):
+    return rgb_to_hex(colorsys.hls_to_rgb(h, l, s))
+
+
+def adjust(hx, hue=None, sat=None, light=None, sat_cap=None,
+           light_min=None, light_max=None):
+    h, l, s = colorsys.rgb_to_hls(*hex_to_rgb(hx))
+    if hue is not None:
+        h = hue
+    if sat is not None:
+        s = sat
+    if sat_cap is not None:
+        s = min(s, sat_cap)
+    if light is not None:
+        l = light
+    if light_min is not None:
+        l = max(l, light_min)
+    if light_max is not None:
+        l = min(l, light_max)
+    return rgb_to_hex(colorsys.hls_to_rgb(h, l, s))
+
+
+def luminance(rgb):
+    def f(c):
+        return c / 12.92 if c <= 0.03928 else ((c + 0.055) / 1.055) ** 2.4
+    r, g, b = (f(c) for c in rgb)
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b
+
+
+def contrast(a, b):
+    la, lb = luminance(hex_to_rgb(a)), luminance(hex_to_rgb(b))
+    hi, lo = max(la, lb), min(la, lb)
+    return (hi + 0.05) / (lo + 0.05)
+
+
+def ensure_contrast(fg_hex, bg_hex, target, light_cap=0.92):
+    h, l, s = colorsys.rgb_to_hls(*hex_to_rgb(fg_hex))
+    while contrast(rgb_to_hex(colorsys.hls_to_rgb(h, l, s)), bg_hex) < target and l < light_cap:
+        l += 0.03
+    return rgb_to_hex(colorsys.hls_to_rgb(h, l, s))
+
+
+def ansi_from_roles(roles):
+    """16-colour terminal palette derived from the semantic roles.
+
+    Hue anchors keep red/green/yellow/blue/magenta/cyan distinguishable
+    for syntax highlighting, but their saturation and lightness follow
+    the wallpaper palette so the terminal matches the rest of the
+    desktop instead of using a fixed, unrelated warm-dark scheme.
+    """
+    def lighten(hx, amount=0.10):
+        h, l, s = colorsys.rgb_to_hls(*hex_to_rgb(hx))
+        return hsl_hex(h, min(0.85, l + amount), min(s, 0.60))
+
+    red = roles["urgent"]
+    green = adjust(roles["accent"], hue=145 / 360, sat_cap=0.45, light=0.58)
+    yellow = adjust(roles["fg_muted"], hue=45 / 360, sat=0.40, light=0.68)
+    blue = adjust(roles["accent"], hue=210 / 360, sat_cap=0.40, light=0.62)
+    magenta = adjust(roles["urgent"], hue=320 / 360, sat_cap=0.35, light=0.64)
+    cyan = roles["accent"]
+    return [
+        roles["bg_surface"],
+        red, green, yellow, blue, magenta, cyan, roles["fg_muted"],
+        roles["disabled"],
+        lighten(red), lighten(green), lighten(yellow), lighten(blue),
+        lighten(magenta), lighten(cyan), roles["fg"],
+    ]
+
+
+def bland_stats(path):
+    """(mean_saturation, near_grey_fraction) on a 64x64 downscale."""
+    try:
+        out = subprocess.run(
+            ["ffmpeg", "-v", "error", "-i", str(path), "-vf", "scale=64:64",
+             "-f", "rawvideo", "-pix_fmt", "rgb24", "-"],
+            capture_output=True, timeout=30).stdout
+    except (OSError, subprocess.SubprocessError):
+        return None, None
+    if len(out) < 3:
+        return None, None
+    sats = []
+    for i in range(0, len(out) - 2, 3):
+        r, g, b = out[i] / 255, out[i + 1] / 255, out[i + 2] / 255
+        sats.append(colorsys.rgb_to_hls(r, g, b)[2])
+    return sum(sats) / len(sats), sum(1 for s in sats if s < 0.20) / len(sats)
+
+
+def is_bland(path):
+    mean_sat, bland_frac = bland_stats(path)
+    if mean_sat is None:
+        return True
+    return bland_frac >= 0.85 and mean_sat <= 0.15
+
+
+def matugen_roles(path):
+    proc = subprocess.run(
+        ["matugen", "-m", "dark", "-j", "hex", "--dry-run",
+         "--prefer", "saturation", "image", str(path)],
+        capture_output=True, text=True, timeout=60)
+    if proc.returncode != 0:
+        raise RuntimeError(f"matugen failed: {proc.stderr.strip()[:200]}")
+    data = json.loads(proc.stdout)["colors"]
+
+    def dark(role):
+        return data[role]["dark"]["color"]
+
+    surface = dark("surface")
+    roles = {}
+    roles["bg_bar"] = adjust(surface, light=0.16, sat_cap=0.25)
+    roles["bg_surface"] = adjust(surface, light=0.10, sat_cap=0.25)
+    roles["fg"] = ensure_contrast(
+        adjust(dark("on_surface"), light_min=0.85), roles["bg_bar"], 7.0)
+    roles["fg_muted"] = ensure_contrast(
+        dark("on_surface_variant"), roles["bg_bar"], 4.5)
+    accent = adjust(dark("primary"), sat_cap=0.70, light_max=0.72)
+    roles["accent"] = ensure_contrast(accent, roles["bg_bar"], 3.5)
+    roles["accent_deep"] = dark("primary_container") \
+        if "primary_container" in data else adjust(roles["accent"], light=0.35)
+    ah, al, a_s = colorsys.rgb_to_hls(*hex_to_rgb(roles["accent"]))
+    faded = hsl_hex(ah, 0.62, min(a_s * 0.45, 0.35))
+    roles["faded"] = ensure_contrast(faded, roles["bg_bar"], 3.0)
+    roles["inactive"] = adjust(surface, light=0.22, sat_cap=0.15)
+    roles["border_variant"] = adjust(surface, light=0.18, sat_cap=0.18)
+    roles["disabled"] = adjust(surface, light=0.40, sat_cap=0.12)
+    eh, el, es = colorsys.rgb_to_hls(*hex_to_rgb(dark("error")))
+    if not (eh > 0.92 or eh < 0.06):
+        eh = 0.0 if eh > 0.25 else 0.03
+    el = min(max(el, 0.52), 0.62)
+    urgent = rgb_to_hex(colorsys.hls_to_rgb(eh, el, min(es, 0.65)))
+    roles["urgent"] = ensure_contrast(urgent, roles["bg_bar"], 3.5)
+    roles["on_accent"] = max(
+        (roles["fg"], roles["bg_surface"]),
+        key=lambda c: contrast(c, roles["accent"]))
+
+    ansi = ansi_from_roles(roles)
+    return roles, ansi
+
+
+def render_i3(roles, source_label):
+    lines = [
+        "# GENERATED by theme-gen — do not edit manually.",
+        f"# Source: {source_label}",
+        f"set $bgBar {roles['bg_bar']}",
+        f"set $bgSurface {roles['bg_surface']}",
+        f"set $fgText {roles['fg']}",
+        f"set $fgMuted {roles['fg_muted']}",
+        f"set $faded {roles['faded']}",
+        f"set $accent {roles['accent']}",
+        f"set $accentDeep {roles['accent_deep']}",
+        f"set $onAccent {roles['on_accent']}",
+        f"set $inactiveTile {roles['inactive']}",
+        f"set $urgent {roles['urgent']}",
+        "set $barBlack #000000",
+        "",
+    ]
+    return "\n".join(lines)
+
+
+def render_ghostty(roles, ansi):
+    lines = [
+        "background = " + roles["bg_bar"],
+        "foreground = " + roles["fg"],
+        "cursor-color = " + roles["accent"],
+        "cursor-text = " + roles["bg_bar"],
+        "selection-background = " + roles["accent"],
+        "selection-foreground = " + roles["on_accent"],
+    ]
+    lines += [f"palette = {i}={c}" for i, c in enumerate(ansi)]
+    return "\n".join(lines) + "\n"
+
+
+def render_palette_sh(roles):
+    mapping = [
+        ("PAL_BG_BAR", "bg_bar"), ("PAL_BG_SURFACE", "bg_surface"),
+        ("PAL_FG", "fg"), ("PAL_FG_MUTED", "fg_muted"),
+        ("PAL_FADED", "faded"), ("PAL_ACCENT", "accent"),
+        ("PAL_ACCENT_DEEP", "accent_deep"), ("PAL_ON_ACCENT", "on_accent"),
+        ("PAL_INACTIVE", "inactive"), ("PAL_URGENT", "urgent"),
+    ]
+    lines = ["# GENERATED by theme-gen — sourced by launcher scripts."]
+    lines += [f"{name}={roles[key]}" for name, key in mapping]
+    return "\n".join(lines) + "\n"
+
+
+def render_flameshot(roles):
+    if not FLAMESHOT_INI.exists():
+        return None
+    text = FLAMESHOT_INI.read_text()
+    user_colors = ",".join([
+        roles["fg"], roles["accent"], roles["accent_deep"], roles["urgent"],
+        roles["fg_muted"], roles["faded"],
+        "#000000", "#FF0000", "#00FF00", "#0000FF", "#FFFF00",
+    ])
+    repl = {
+        "uiColor": roles["accent_deep"],
+        "contrastUiColor": roles["fg"],
+        "drawColor": roles["fg"],
+        "userColors": user_colors,
+    }
+    for key, val in repl.items():
+        text = re.sub(rf"^{key}=.*$", f"{key}={val}", text, flags=re.M)
+    return text
+
+
+def render_nimenu(roles):
+    """Rewrite only the colour keys in nimenu's [interface] section.
+
+    Section-aware and comment-preserving: lines outside [interface] and
+    the trailing ``# ...`` comments are left exactly as they are.
+    """
+    if not NIMENU_INI.exists():
+        return None
+    repl = {
+        "prompt_sign_color": roles["accent"],
+        "background_color": roles["bg_bar"],
+        "text_color": roles["fg"],
+        "separator_color": roles["faded"],
+        "prefix_color": roles["accent"],
+        "description_color": roles["fg"],
+        "selection_bg": roles["accent"],
+        "selection_fg": roles["on_accent"],
+        "selection_marker_color": roles["on_accent"],
+        "icon_color": roles["fg_muted"],
+        "hint_color": roles["fg_muted"],
+        "error_color": roles["urgent"],
+    }
+    out, section = [], None
+    for line in NIMENU_INI.read_text().splitlines(keepends=True):
+        stripped = line.strip()
+        if stripped.startswith("[") and stripped.endswith("]"):
+            section = stripped[1:-1].strip()
+        if section == "interface":
+            for key, val in repl.items():
+                line = re.sub(
+                    rf'^(\s*{re.escape(key)}\s*=\s*)"[^"]*"',
+                    rf'\1"{val}"', line)
+        out.append(line)
+    return "".join(out)
+
+
+I3STATUS_COLORS = {
+    "color_good": "faded",
+    "color_degraded": "fg_muted",
+    "color_bad": "urgent",
+}
+
+
+def render_i3status(roles):
+    """Keep i3status (plugin fallback) in step with the bar palette."""
+    if not I3STATUS_CFG.exists():
+        return None
+    out = []
+    for line in I3STATUS_CFG.read_text().splitlines(keepends=True):
+        m = re.match(r'^(\s*)(color_[a-z]+)(\s*=\s*)"#[0-9A-Fa-f]{6}"', line)
+        if m and m.group(2) in I3STATUS_COLORS:
+            line = (f'{m.group(1)}{m.group(2)}{m.group(3)}"'
+                    f'{roles[I3STATUS_COLORS[m.group(2)]]}"'
+                    f'{line[m.end():]}')
+        out.append(line)
+    return "".join(out)
+
+
+GTK_DEFINES = {
+    "bg": "bg_bar",
+    "deep_teal": "accent_deep",
+    "warm_teal": "accent",
+    "greige": "fg",
+    "stone": "fg_muted",
+    "misted": "faded",
+    "button_bg": "inactive",
+    "ember": "urgent",
+}
+
+
+def render_gtk(roles):
+    """Rewrite the @define-color values in the GTK3 stylesheet."""
+    if not GTK_CSS.exists():
+        return None
+    out = []
+    for raw in GTK_CSS.read_text().splitlines():
+        m = re.match(
+            r"^(\s*@define-color\s+)(\S+)(\s+)(#[0-9A-Fa-f]{6})(.*)$", raw)
+        if m and m.group(2) in GTK_DEFINES:
+            raw = (f"{m.group(1)}{m.group(2)}{m.group(3)}"
+                   f"{roles[GTK_DEFINES[m.group(2)]]}{m.group(5)}")
+        out.append(raw)
+    return "\n".join(out) + "\n"
+
+
+LW_VARS = {
+    "--toolbox-background-color": "bg_bar",
+    "--toolbox-text-color": "fg",
+    "--toolbar-background-color": "bg_bar",
+    "--toolbar-text-color": "fg",
+    "--panel-background-color": "bg_bar",
+    "--panel-text-color": "fg",
+    "--panel-border-color": "inactive",
+    "--sidebar-background-color": "bg_bar",
+    "--sidebar-text-color": "fg",
+    "--toolbar-field-background-color": "inactive",
+    "--toolbar-field-background-color-focus": "inactive",
+    "--toolbar-field-text-color": "fg",
+    "--toolbar-field-text-color-focus": "fg",
+    "--toolbar-field-border-color-focus": "accent",
+    "--urlbar-background-color": "inactive",
+    "--urlbar-background-color-focus": "inactive",
+    "--focus-outline-color": "accent",
+    "--s-frame-bg": "bg_bar",
+    "--s-frame-fg": "fg",
+    "--s-toolbar-bg": "bg_bar",
+    "--s-toolbar-fg": "fg",
+    "--s-toolbar-border": "inactive",
+    "--s-popup-bg": "bg_bar",
+    "--s-popup-fg": "fg",
+    "--s-popup-border": "inactive",
+    "--tabs-normal-fg": "fg_muted",
+    "--s-act-el-bg": "inactive",
+    "--s-act-el-fg": "fg",
+    "--s-act-el-border": "accent",
+    "--s-accent": "accent",
+}
+
+
+def lw_css_paths():
+    """Existing LibreWolf userChrome/userContent files (may be symlinks)."""
+    if not LW_PROFILES.is_dir():
+        return []
+    paths = []
+    for pattern in ("*/chrome/userChrome.css", "*/chrome/userContent.css"):
+        paths += sorted(LW_PROFILES.glob(pattern))
+    return paths
+
+
+def render_lw_css(path, roles):
+    """Rewrite known colour custom properties, preserving everything else."""
+    if not path.exists():
+        return None
+    out = []
+    for raw in path.read_text().splitlines():
+        m = re.match(
+            r"^(\s*)(--[A-Za-z0-9-]+)(\s*:\s*)#[0-9A-Fa-f]{6}(.*)$", raw)
+        if m and m.group(2) in LW_VARS:
+            raw = (f"{m.group(1)}{m.group(2)}{m.group(3)}"
+                   f"{roles[LW_VARS[m.group(2)]]}{m.group(4)}")
+        out.append(raw)
+    return "\n".join(out) + "\n"
+
+
+def dim_hex(hx, factor=0.62):
+    h, l, s = colorsys.rgb_to_hls(*hex_to_rgb(hx))
+    return hsl_hex(h, max(0.06, l * factor), s)
+
+
+def zed_map(roles, ansi):
+    """Anchor colour -> generated role, including ANSI and dim variants.
+
+    Derived from the anchor palette so the base template and both render
+    modes stay in lockstep: clue colours and the dim table cannot drift.
+    """
+    mapping = {
+        "#282828": roles["bg_bar"],
+        "#333333": roles["inactive"],
+        "#2a2a2a": roles["border_variant"],
+        "#1f5a5c": roles["accent_deep"],
+        "#5f9e8b": roles["accent"],
+        "#ebe6df": roles["fg"],
+        "#c8bfae": roles["fg_muted"],
+        "#8ea3a0": roles["faded"],
+        "#b95538": roles["urgent"],
+        "#6b625a": roles["disabled"],
+        "#000000": "#000000",
+    }
+    anchor_ansi = ansi_from_roles(ANCHOR_ROLES)
+    for i, colour in enumerate(anchor_ansi):
+        mapping[colour.lower()] = ansi[i]
+        mapping[dim_hex(colour).lower()] = dim_hex(ansi[i])
+    mapping[adjust(anchor_ansi[0], light=0.06).lower()] = \
+        adjust(ansi[0], light=0.06)
+    return mapping
+
+
+def render_base(path, roles, ansi, anchor):
+    """Render an anchor-hex template from the current palette.
+
+    Anchor mode returns the committed template verbatim, exactly like the
+    curated Teal & Clay fallback. Generated mode rewrites every hex that
+    appears in the template through the shared role/ANSI mapping.
+    """
+    if not path.exists():
+        return None
+    base = path.read_text()
+    if anchor:
+        return base
+    mapping = zed_map(roles, ansi)
+
+    def repl(match):
+        key = "#" + match.group(1).lower()
+        return mapping.get(key, match.group(0))
+
+    return re.sub(r"#([0-9A-Fa-f]{6})", repl, base)
+
+
+def render_zed(roles, ansi, anchor):
+    """Render the Zed theme from the committed base template."""
+    return render_base(ZED_BASE, roles, ansi, anchor)
+
+
+def render_emacs(roles, ansi, anchor):
+    """Render the Emacs theme from the committed base template."""
+    return render_base(EMACS_BASE, roles, ansi, anchor)
+
+
+def render_spicetify(roles):
+    """Keep [stock], replace/append a generated [wallpaper] section."""
+    if not SPOTIFY_INI.exists():
+        return None
+    vals = {
+        "text": roles["fg"],
+        "subtext": roles["fg_muted"],
+        "main": roles["bg_bar"],
+        "sidebar": roles["bg_bar"],
+        "player": roles["bg_bar"],
+        "card": roles["bg_surface"],
+        "shadow": "#000000",
+        "selected-row": roles["accent"],
+        "button": roles["accent"],
+        "button-active": roles["accent"],
+        "button-disabled": roles["inactive"],
+        "tab-active": roles["bg_surface"],
+        "notification": roles["accent"],
+        "notification-error": roles["urgent"],
+        "misc": roles["faded"],
+        "highlight": roles["inactive"],
+        "main-elevated": roles["inactive"],
+        "highlight-elevated": roles["inactive"],
+    }
+    out, skip = [], False
+    for line in SPOTIFY_INI.read_text().splitlines():
+        stripped = line.strip()
+        if stripped.startswith("[") and stripped.endswith("]"):
+            skip = stripped.lower() == "[wallpaper]"
+        if not skip:
+            out.append(line)
+    block = ["", "[wallpaper]"]
+    block += [f"{key:<19}= {val.lstrip('#')}" for key, val in vals.items()]
+    return "\n".join(out).rstrip() + "\n" + "\n".join(block) + "\n"
+
+
+def render_spicetify_cfg():
+    """Select the generated colour scheme in spicetify's config."""
+    if not SPOTIFY_CFG.exists():
+        return None
+    text = SPOTIFY_CFG.read_text()
+    if re.search(r"^color_scheme\s*=", text, re.M):
+        return re.sub(r"^color_scheme\s*=.*$", "color_scheme = wallpaper",
+                      text, flags=re.M)
+    return text.replace("[Setting]", "[Setting]\ncolor_scheme = wallpaper", 1)
+
+
+def log(msg):
+    THEME_STATE.mkdir(parents=True, exist_ok=True)
+    stamp = time.strftime("%Y-%m-%d %H:%M:%S")
+    with open(LOG_FILE, "a") as fh:
+        fh.write(f"{stamp} {msg}\n")
+
+
+def acquire_lock():
+    """Serialise live runs: fast wallpaper cycling starts one per change."""
+    THEME_STATE.mkdir(parents=True, exist_ok=True)
+    fh = open(THEME_STATE / "theme-gen.lock", "w")
+    fcntl.flock(fh, fcntl.LOCK_EX)
+    return fh
+
+
+def find_spicetify():
+    """Find spicetify even when launched from a minimal PATH (xwallpaper)."""
+    for candidate in (shutil.which("spicetify"), HOME / ".local/bin/spicetify"):
+        if candidate and Path(candidate).is_file():
+            return str(candidate)
+    return None
+
+
+def reload_emacs_theme():
+    """Ask a running Emacs daemon to reload the generated theme."""
+    client = shutil.which("emacsclient")
+    if not client:
+        return
+    try:
+        subprocess.run(
+            [client, "--no-wait", "--eval", "(load-theme 'teal-clay t)"],
+            capture_output=True, timeout=5)
+    except (OSError, subprocess.SubprocessError) as exc:
+        log(f"emacs reload skipped: {exc}")
+
+
+def write_all(contents):
+    """Back up current files, write new contents atomically.
+
+    Destinations may be symlinks into ~/dotfiles; resolve them first so the
+    atomic replace updates the real file and the symlink stays intact.
+    Returns {backup_file: real_destination} so restore_all can undo it.
+    """
+    backup = THEME_STATE / f"backup-{time.strftime('%Y%m%d-%H%M%S')}"
+    backup.mkdir(parents=True, exist_ok=True)
+    saved = {}
+    for path in contents:
+        real = path.resolve()
+        if real.exists():
+            saved_file = backup / f"{len(saved)}-{path.name}"
+            shutil.copy2(real, saved_file)
+            saved[saved_file] = real
+    for path, text in contents.items():
+        real = path.resolve()
+        real.parent.mkdir(parents=True, exist_ok=True)
+        tmp = real.with_suffix(real.suffix + ".tmp")
+        tmp.write_text(text)
+        os.replace(tmp, real)
+    return saved
+
+
+def restore_all(saved):
+    for saved_file, dest in saved.items():
+        shutil.copy2(saved_file, dest)
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    ap.add_argument("--preview", action="store_true",
+                    help="print verdict + roles, write nothing")
+    ap.add_argument("wallpaper", nargs="?", help="image path (default: remembered wallpaper)")
+    args = ap.parse_args()
+
+    if args.wallpaper:
+        wallpaper = Path(args.wallpaper).expanduser().resolve()
+    elif STATE_FILE.exists():
+        wallpaper = Path(STATE_FILE.read_text().strip()).expanduser().resolve()
+    else:
+        wallpaper = PIC_DIR / "nefwal.png"
+
+    in_folder = wallpaper.is_relative_to(PIC_DIR)
+    bland = is_bland(wallpaper) if wallpaper.is_file() else True
+
+    if args.preview:
+        mode = "anchor" if (bland or not wallpaper.is_file()) else "generated"
+        roles = ANCHOR_ROLES if mode == "anchor" else matugen_roles(wallpaper)[0]
+        print(f"wallpaper: {wallpaper}")
+        print(f"in Pictures/Wallpapers: {in_folder}  bland: {bland}  -> {mode}")
+        for k in ["bg_bar", "bg_surface", "fg", "fg_muted", "faded", "accent",
+                  "accent_deep", "on_accent", "inactive", "urgent"]:
+            extra = ""
+            if k in ("fg", "accent", "urgent"):
+                extra = f"  (vs bg_bar {contrast(roles[k], roles['bg_bar']):.1f}:1)"
+            print(f"  {k:12s} {roles[k]}{extra}")
+        return 0
+
+    lock = acquire_lock()
+
+    generated = in_folder and not bland and wallpaper.is_file()
+    try:
+        roles, ansi = (matugen_roles(wallpaper) if generated
+                       else (ANCHOR_ROLES, ansi_from_roles(ANCHOR_ROLES)))
+        mode = "generated" if generated else "anchor"
+    except Exception as exc:
+        log(f"FALLBACK anchor for {wallpaper}: {exc}")
+        roles, ansi, mode = (ANCHOR_ROLES, ansi_from_roles(ANCHOR_ROLES),
+                             "anchor(fallback)")
+
+    source_label = f"{mode} from {wallpaper}"
+    contents = {
+        I3_OUT: render_i3(roles, source_label),
+        GHOST_OUT: render_ghostty(roles, ansi),
+        PALETTE_SH: render_palette_sh(roles),
+    }
+
+    def add(path, render):
+        try:
+            text = render()
+        except Exception as exc:
+            log(f"skip {path}: {exc}")
+            return
+        if text is not None:
+            contents[path] = text
+
+    add(FLAMESHOT_INI, lambda: render_flameshot(roles))
+    add(NIMENU_INI, lambda: render_nimenu(roles))
+    add(I3STATUS_CFG, lambda: render_i3status(roles))
+    add(GTK_CSS, lambda: render_gtk(roles))
+    add(ZED_OUT, lambda: render_zed(roles, ansi, anchor=(mode != "generated")))
+    add(EMACS_OUT, lambda: render_emacs(roles, ansi, anchor=(mode != "generated")))
+    add(SPOTIFY_INI, lambda: render_spicetify(roles))
+    add(SPOTIFY_CFG, render_spicetify_cfg)
+    for lw_path in lw_css_paths():
+        add(lw_path, lambda p=lw_path: render_lw_css(p, roles))
+
+    changed = {p: t for p, t in contents.items()
+               if not p.exists() or p.read_text() != t}
+    if not changed:
+        log(f"unchanged ({mode}) {wallpaper}")
+        return 0
+    backup = write_all(changed)
+
+    check = subprocess.run(["i3", "-C", "-c", str(HOME / ".config/i3/config")],
+                           capture_output=True, text=True, timeout=15)
+    check_output = (check.stdout or "") + (check.stderr or "")
+    if check.returncode != 0 or "ERROR" in check_output:
+        restore_all(backup)
+        log(f"i3 validation failed, restored backup: {check_output.strip()[:200]}")
+        return 1
+
+    subprocess.run(["i3-msg", "reload"], capture_output=True, timeout=10)
+
+    if SPOTIFY_INI in changed or SPOTIFY_CFG in changed:
+        spicetify = find_spicetify()
+        if spicetify:
+            try:
+                proc = subprocess.run(
+                    [spicetify, "apply", "--no-restart"],
+                    capture_output=True, text=True, timeout=120)
+                log(f"spicetify apply rc={proc.returncode}")
+            except Exception as exc:
+                log(f"spicetify apply skipped: {exc}")
+        else:
+            log("spicetify not found; colour.ini updated only")
+
+    if EMACS_OUT in changed:
+        reload_emacs_theme()
+
+    THEME_STATE.mkdir(parents=True, exist_ok=True)
+    SOURCE_TXT.write_text(f"{wallpaper}\n{mode}\n")
+    log(f"{mode} {wallpaper} bg={roles['bg_bar']} accent={roles['accent']}")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

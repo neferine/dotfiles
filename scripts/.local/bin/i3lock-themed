@@ -1,0 +1,51 @@
+#!/bin/sh
+color_build=0
+command -v strings >/dev/null 2>&1 && \
+    strings "$(command -v i3lock)" 2>/dev/null | grep -q 'ring-color' && color_build=1
+command -v pacman >/dev/null 2>&1 && \
+    pacman -Q i3lock-color >/dev/null 2>&1 && color_build=1
+[ "$color_build" = 1 ] || exec i3lock --nofork
+
+PAL_BG_BAR=#282828; PAL_BG_SURFACE=#1a1715; PAL_FG=#EBE6DF; PAL_FG_MUTED=#C8BFAE; PAL_FADED=#8EA3A0; PAL_ACCENT=#5F9E8B; PAL_ACCENT_DEEP=#1F5A5C; PAL_ON_ACCENT=#EBE6DF; PAL_INACTIVE=#333333; PAL_URGENT=#B95538
+[ -f "$HOME/.local/state/theme/palette.sh" ] && . "$HOME/.local/state/theme/palette.sh"
+
+rrggbbaa() {
+    printf '%sFF' "${1#?}"
+}
+
+img="$(mktemp /tmp/lockscreen-XXXXXX.png)"
+size="$(xrandr --current 2>/dev/null | awk '/\*/ {print $1; exit}')"
+[ -n "$size" ] || size="1920x1080"
+
+ffmpeg -y -v error -f x11grab -video_size "$size" -i :0 \
+    -vf "gblur=sigma=25" -frames:v 1 "$img" 2>/dev/null
+
+lock() {
+    i3lock "$@" \
+        --inside-color=00000000 \
+        --ring-color="$(rrggbbaa "$PAL_ACCENT")" \
+        --line-color=00000000 \
+        --separator-color=00000000 \
+        --time-color="$(rrggbbaa "$PAL_FG")" \
+        --date-color="$(rrggbbaa "$PAL_FG_MUTED")" \
+        --layout-color="$(rrggbbaa "$PAL_FG_MUTED")" \
+        --keyhl-color="$(rrggbbaa "$PAL_URGENT")" \
+        --bshl-color="$(rrggbbaa "$PAL_URGENT")" \
+        --verif-color="$(rrggbbaa "$PAL_ACCENT")" \
+        --wrong-color="$(rrggbbaa "$PAL_URGENT")" \
+        --radius=130 \
+        --ring-width=5 \
+        --nofork \
+        --clock \
+        --time-str="%H:%M" \
+        --date-str="%A %d %B"
+}
+
+if [ -s "$img" ]; then
+    lock --image="$img"
+else
+    lock --color="$(rrggbbaa "$PAL_ACCENT_DEEP")"
+fi
+status=$?
+rm -f "$img"
+exit $status

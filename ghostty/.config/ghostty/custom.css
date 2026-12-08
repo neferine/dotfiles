@@ -1,0 +1,7 @@
+tabbar tabbox tab label {
+    font-size: 10px;
+}
+
+tabbar tabbox tab {
+    padding: 2px 6px;
+}

@@ -1,0 +1,151 @@
+@define-color bg          #282828;
+@define-color deep_teal   #1F5A5C;
+@define-color warm_teal   #5F9E8B;
+@define-color greige      #EBE6DF;
+@define-color stone       #C8BFAE;
+@define-color misted      #8EA3A0;
+@define-color button_bg   #333333;
+@define-color ember       #B95538;
+
+window {
+  background-color: @bg;
+  color: @greige;
+}
+
+headerbar {
+  background-color: @deep_teal;
+  color: @greige;
+  border: none;
+  box-shadow: none;
+}
+headerbar button {
+  background-color: transparent;
+  color: @greige;
+  border: none;
+  box-shadow: none;
+}
+headerbar button:hover {
+  background-color: @warm_teal;
+  color: @bg;
+}
+headerbar button:checked {
+  background-color: @bg;
+  color: @greige;
+}
+
+toolbar {
+  background-color: @bg;
+  color: @greige;
+  border: none;
+  box-shadow: none;
+}
+button {
+  background-color: @button_bg;
+  color: @greige;
+  border: 1px solid @deep_teal;
+  border-radius: 0;
+  box-shadow: none;
+}
+button:hover {
+  background-color: @warm_teal;
+  color: @bg;
+  border-color: @warm_teal;
+}
+button:active,
+button:checked {
+  background-color: @deep_teal;
+  color: @greige;
+}
+button:disabled {
+  background-color: @bg;
+  color: @stone;
+}
+
+entry {
+  background-color: @bg;
+  color: @greige;
+  border: 1px solid @deep_teal;
+  border-radius: 0;
+  box-shadow: none;
+}
+entry:focus {
+  border-color: @warm_teal;
+}
+entry selection {
+  background-color: @warm_teal;
+  color: @bg;
+}
+
+treeview,
+iconview,
+.view {
+  background-color: @bg;
+  color: @greige;
+}
+treeview:selected,
+iconview:selected,
+.view:selected {
+  background-color: @warm_teal;
+  color: @bg;
+}
+treeview header button {
+  background-color: @deep_teal;
+  color: @greige;
+  border: none;
+  border-radius: 0;
+}
+
+notebook {
+  background-color: @bg;
+  border: none;
+}
+notebook tab {
+  background-color: @button_bg;
+  color: @stone;
+  border: 1px solid @deep_teal;
+  border-radius: 0;
+}
+notebook tab:checked {
+  background-color: @deep_teal;
+  color: @greige;
+}
+
+scrollbar {
+  background-color: @bg;
+  border: none;
+}
+scrollbar slider {
+  background-color: @deep_teal;
+  border: none;
+  border-radius: 0;
+}
+scrollbar slider:hover {
+  background-color: @warm_teal;
+}
+scrollbar trough {
+  background-color: transparent;
+}
+
+menu,
+popover,
+.context-menu {
+  background-color: @bg;
+  color: @greige;
+  border: 1px solid @deep_teal;
+  box-shadow: none;
+}
+menuitem,
+popover menuitem {
+  color: @greige;
+}
+menuitem:hover,
+menuitem:selected {
+  background-color: @warm_teal;
+  color: @bg;
+}
+
+separator {
+  background-color: @deep_teal;
+  min-height: 1px;
+  min-width: 1px;
+}

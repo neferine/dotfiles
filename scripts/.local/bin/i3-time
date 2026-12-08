@@ -1,0 +1,16 @@
+#!/bin/sh
+num=$(date +%u)
+case "$num" in
+    1) color="#E9C46A" ;;
+    2) color="#5F9E8B" ;;
+    3) color="#E07856" ;;
+    4) color="#7FB3D5" ;;
+    5) color="#B48EAD" ;;
+    6) color="#A3BE8C" ;;
+    7) color="#E5989B" ;;
+    *) color="#5F9E8B" ;;
+esac
+date_str=$(date '+%-I:%M %p')
+ampm=${date_str##* }
+clock=${date_str% *}
+printf '%s <span foreground="%s">%s</span>\n' "$clock" "$color" "$ampm"

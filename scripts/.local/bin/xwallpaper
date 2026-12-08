@@ -1,0 +1,21 @@
+#!/bin/sh
+
+/usr/bin/xwallpaper "$@"
+rc=$?
+
+if [ "$rc" -eq 0 ]; then
+    for last; do :; done
+    case "$last" in
+        -*|"") ;;
+        *)
+            if [ -f "$last" ]; then
+                abs="$(CDPATH= cd -- "$(dirname -- "$last")" && pwd)/$(basename -- "$last")"
+                mkdir -p "$HOME/.local/state/wallpaper"
+                printf '%s\n' "$abs" > "$HOME/.local/state/wallpaper/current"
+                "$HOME/.local/bin/theme-gen" "$abs" >/dev/null 2>&1 &
+            fi
+            ;;
+    esac
+fi
+
+exit "$rc"

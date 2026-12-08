@@ -1,0 +1,211 @@
+#!/bin/sh
+
+set -u
+
+PAL_BG_BAR=#282828; PAL_BG_SURFACE=#1a1715; PAL_FG=#EBE6DF; PAL_FG_MUTED=#C8BFAE; PAL_FADED=#8EA3A0; PAL_ACCENT=#5F9E8B; PAL_ACCENT_DEEP=#1F5A5C; PAL_ON_ACCENT=#EBE6DF; PAL_INACTIVE=#333333; PAL_URGENT=#B95538
+[ -f "$HOME/.local/state/theme/palette.sh" ] && . "$HOME/.local/state/theme/palette.sh"
+
+google_url=${DMENU_GOOGLE_URL:-'https://www.google.com/search?q='}
+yt_url=${DMENU_YT_URL:-'https://www.youtube.com/results?search_query='}
+wiki_url=${DMENU_WIKI_URL:-'https://en.wikipedia.org/wiki/Special:Search?search='}
+aw_url=${DMENU_AW_URL:-'https://wiki.archlinux.org/index.php?search='}
+pac_url=${DMENU_PAC_URL:-'https://archlinux.org/packages/?q='}
+aur_url=${DMENU_AUR_URL:-'https://aur.archlinux.org/packages?K='}
+gh_url=${DMENU_GH_URL:-'https://github.com/search?q='}
+dc_url=${DMENU_DC_URL:-'https://dictionary.cambridge.org/dictionary/english/'}
+
+app_dirs() {
+    printf '%s\n' \
+        "${XDG_DATA_HOME:-$HOME/.local/share}/applications" \
+        "$HOME/.local/share/applications" \
+        /usr/local/share/applications \
+        /usr/share/applications \
+        /var/lib/flatpak/exports/share/applications \
+        "$HOME/.local/share/flatpak/exports/share/applications"
+}
+
+desktop_name() {
+    sed -n 's/^Name=//p' "$1" | head -n 1
+}
+
+list_apps() {
+    {
+        app_dirs | while IFS= read -r dir; do
+            [ -d "$dir" ] || continue
+            for file in "$dir"/*.desktop; do
+                [ -f "$file" ] || continue
+                grep -qE '^(Hidden|NoDisplay)=true' "$file" && continue
+                name=$(desktop_name "$file")
+                [ -n "$name" ] && printf '%s\n' "$name"
+            done
+        done | grep -v '^$' | sort -u
+        printf '%s\n' '!g' '!yt' '!w' '!aw' '!pac' '!aur' '!gh' '!dc' '!f' '!d' '!help'
+    }
+}
+
+desktop_id_for_name() {
+    target=$1
+    app_dirs | while IFS= read -r dir; do
+        [ -d "$dir" ] || continue
+        for file in "$dir"/*.desktop; do
+            [ -f "$file" ] || continue
+            if [ "$(desktop_name "$file")" = "$target" ]; then
+                basename "$file" .desktop
+                exit 0
+            fi
+        done
+    done
+}
+
+urlencode() {
+    python3 -c 'import sys, urllib.parse; print(urllib.parse.quote(sys.argv[1], safe=""))' "$1"
+}
+
+open_search() {
+    url="$1$(urlencode "$2")"
+    if [ "${DMENU_DRY_RUN:-}" = "1" ]; then
+        printf 'search: %s\n' "$url"
+    else
+        nohup xdg-open "$url" >/dev/null 2>&1 &
+    fi
+}
+
+launch_desktop_id() {
+    if [ "${DMENU_DRY_RUN:-}" = "1" ]; then
+        printf 'launch: %s\n' "$1"
+    else
+        nohup gtk-launch "$1" >/dev/null 2>&1 &
+    fi
+}
+
+script_dir=$(CDPATH= cd -- "$(dirname -- "$0")" 2>/dev/null && pwd || printf '%s' "$HOME/.local/bin")
+fzf_files_bin="$script_dir/fzf-files"
+fzf_dirs_bin="$script_dir/fzf-dirs"
+[ -x "$fzf_files_bin" ] || fzf_files_bin="$HOME/.local/bin/fzf-files"
+[ -x "$fzf_dirs_bin" ] || fzf_dirs_bin="$HOME/.local/bin/fzf-dirs"
+
+run_in_terminal() {
+    term=${TERMINAL:-}
+    if [ -z "$term" ]; then
+        if command -v ghostty >/dev/null 2>&1; then term=ghostty;
+        elif command -v xterm >/dev/null 2>&1; then term=xterm; fi
+    fi
+    case "$(basename "$term")" in
+        ghostty)
+            nohup ghostty --class=com.example.fzf \
+                --background="$PAL_BG_BAR" --foreground="$PAL_FG" \
+                --font-family='Iosevka Nerd Font' --font-size=12 \
+                -e "$@" >/dev/null 2>&1 &
+            ;;
+        xterm)
+            nohup xterm -class com.example.fzf -T fzf \
+                -fa 'Iosevka Nerd Font' -fs 12 \
+                -bg "$PAL_BG_BAR" -fg "$PAL_FG" \
+                -e "$@" >/dev/null 2>&1 &
+            ;;
+        ?*)
+            nohup "$term" -e "$@" >/dev/null 2>&1 &
+            ;;
+    esac
+}
+
+run_fzf_files() {
+    if [ "${DMENU_DRY_RUN:-}" = "1" ]; then
+        printf 'fzf-files: %s\n' "$1"
+    else
+        run_in_terminal "$fzf_files_bin" "$1"
+    fi
+}
+
+run_fzf_dirs() {
+    if [ "${DMENU_DRY_RUN:-}" = "1" ]; then
+        printf 'fzf-dirs: %s\n' "$1"
+    else
+        run_in_terminal "$fzf_dirs_bin" "$1"
+    fi
+}
+
+search_for_bang() {
+    case "$1" in
+        '!f'|'!fzf') run_fzf_files "$2"; return ;;
+        '!d')        run_fzf_dirs "$2"; return ;;
+    esac
+    [ -n "$2" ] || exit 0
+    case "$1" in
+        '!g')   open_search "$google_url" "$2" ;;
+        '!yt')  open_search "$yt_url" "$2" ;;
+        '!w')   open_search "$wiki_url" "$2" ;;
+        '!aw')  open_search "$aw_url" "$2" ;;
+        '!pac') open_search "$pac_url" "$2" ;;
+        '!aur') open_search "$aur_url" "$2" ;;
+        '!gh')  open_search "$gh_url" "$2" ;;
+        '!dc')  open_search "$dc_url" "$2" ;;
+    esac
+}
+
+prompt_for_bang() {
+    query=$(printf '' | run_dmenu -p "$1") || exit 0
+    search_for_bang "$1" "$query"
+}
+
+show_bang_help() {
+    sel=$(printf '%s\n' \
+        '!g — Google' \
+        '!yt — YouTube' \
+        '!w — Wikipedia' \
+        '!aw — ArchWiki' \
+        '!pac — Arch packages' \
+        '!aur — AUR' \
+        '!gh — GitHub' \
+        '!dc — Cambridge dictionary' \
+        '!f — Find files (fzf)' \
+        '!d — Find dirs (yazi)' \
+        | run_dmenu -l 10 -p '!help') || exit 0
+    [ -n "$sel" ] || exit 0
+    prompt_for_bang "${sel%% *}"
+}
+
+run_dmenu() {
+    if [ -x "$HOME/.local/bin/dmenu-custom" ]; then
+        "$HOME/.local/bin/dmenu-custom" -i -h 31 \
+            -nb "$PAL_BG_BAR" -nf "$PAL_FG" \
+            -sb "$PAL_ACCENT" -sf "$PAL_ON_ACCENT" \
+            -shb "$PAL_URGENT" -shf "$PAL_ON_ACCENT" "$@"
+    else
+        dmenu \
+            -nb "$PAL_BG_BAR" -nf "$PAL_FG" \
+            -sb "$PAL_ACCENT" -sf "$PAL_ON_ACCENT" \
+            -fn 'Iosevka Nerd Font:size=12' \
+            -i "$@"
+    fi
+}
+
+selected=$(list_apps | run_dmenu "$@") || exit 0
+[ -n "$selected" ] || exit 0
+
+case "$selected" in
+    !g|!yt|!w|!aw|!pac|!aur|!gh|!dc|!f|!fzf|!d)
+        prompt_for_bang "$selected" ;;
+    !help|!h)
+        show_bang_help ;;
+    '!')       show_bang_help ;;
+    "!g "*)    search_for_bang '!g' "${selected#!g }" ;;
+    "!yt "*)   search_for_bang '!yt' "${selected#!yt }" ;;
+    "!w "*)    search_for_bang '!w' "${selected#!w }" ;;
+    "!aw "*)   search_for_bang '!aw' "${selected#!aw }" ;;
+    "!pac "*)  search_for_bang '!pac' "${selected#!pac }" ;;
+    "!aur "*)  search_for_bang '!aur' "${selected#!aur }" ;;
+    "!gh "*)   search_for_bang '!gh' "${selected#!gh }" ;;
+    "!dc "*)   search_for_bang '!dc' "${selected#!dc }" ;;
+    "!fzf "*)  search_for_bang '!fzf' "${selected#!fzf }" ;;
+    "!f "*)    search_for_bang '!f' "${selected#!f }" ;;
+    "!d "*)    search_for_bang '!d' "${selected#!d }" ;;
+    *)
+        id=$(desktop_id_for_name "$selected")
+        if [ -n "$id" ]; then
+            launch_desktop_id "$id"
+        else
+            open_search "$google_url" "$selected"
+        fi
+        ;;
+esac

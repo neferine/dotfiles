@@ -1,0 +1,14 @@
+#!/bin/sh
+set -u
+
+PAL_BG_BAR=#282828; PAL_BG_SURFACE=#1a1715; PAL_FG=#EBE6DF; PAL_FG_MUTED=#C8BFAE; PAL_FADED=#8EA3A0; PAL_ACCENT=#5F9E8B; PAL_ACCENT_DEEP=#1F5A5C; PAL_ON_ACCENT=#EBE6DF; PAL_INACTIVE=#333333; PAL_URGENT=#B95538
+[ -f "$HOME/.local/state/theme/palette.sh" ] && . "$HOME/.local/state/theme/palette.sh"
+
+query=${1:-}
+
+find "$HOME" \
+    \( -path '*/.cache' -o -path '*/.git' -o -path '*/node_modules' -o -path '*/target' -o -path '*/.rustup' -o -path '*/.cargo' \) -prune -o \
+    -type f -print 2>/dev/null \
+    | fzf --query="$query" --prompt='files> ' --height=100% \
+        --color="bg:$PAL_BG_BAR,fg:$PAL_FG,prompt:$PAL_ACCENT,pointer:$PAL_ACCENT,marker:$PAL_ACCENT,info:$PAL_FADED,separator:$PAL_INACTIVE" \
+    | xargs -r -d '\n' -I{} xdg-open {}

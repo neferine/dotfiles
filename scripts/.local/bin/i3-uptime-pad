@@ -1,0 +1,64 @@
+#!/usr/bin/env python3
+"""Leading spacer that anchors the [uptime] block to the far left of i3bar.
+
+i3bar draws every status block as one right-aligned group, so a block can
+only be pushed left by widening the group. This all-spaces block sits
+between [uptime] and [time]; its width puts uptime's left edge on the bar's
+left edge while [time] stays centred by [time-pad].
+
+Derivation (same calibration as i3-time-pad):
+    time is centred:  rightgroup = screen_w/2 - time_w/2
+    uptime at x=0:    spacer = screen_w/2 - uptime_w - time_w/2
+CHAR_W is the measured Iosevka Nerd Font 10 width (7.36px); LEFT_OFFSET
+absorbs the bar's asymmetric padding and is tuned from screenshots.
+"""
+import json
+import subprocess
+from pathlib import Path
+
+CHAR_W = 7.36
+LEFT_OFFSET = -38
+UPTIME = Path.home() / ".local/bin/i3-uptime"
+
+
+def screen_width():
+    try:
+        out = subprocess.run(["i3-msg", "-t", "get_outputs"],
+                             capture_output=True, text=True, timeout=3)
+        outputs = json.loads(out.stdout)
+        for o in outputs:
+            if o.get("primary"):
+                return o["rect"]["width"]
+        return outputs[0]["rect"]["width"]
+    except (OSError, subprocess.SubprocessError, json.JSONDecodeError, IndexError):
+        return 1920
+
+
+def uptime_text():
+    try:
+        out = subprocess.run([str(UPTIME)], capture_output=True, text=True,
+                             timeout=3)
+        return out.stdout.strip()
+    except (OSError, subprocess.SubprocessError):
+        return ""
+
+
+def date_string():
+    try:
+        out = subprocess.run(["date", "+%-I:%M %p"], capture_output=True,
+                             text=True, timeout=3)
+        return out.stdout.rstrip("\n")
+    except (OSError, subprocess.SubprocessError):
+        return ""
+
+
+def main():
+    spacer_px = (screen_width() / 2
+                 - len(uptime_text()) * CHAR_W
+                 - len(date_string()) * CHAR_W / 2
+                 - LEFT_OFFSET)
+    print(" " * max(0, int(spacer_px // CHAR_W)))
+
+
+if __name__ == "__main__":
+    main()
