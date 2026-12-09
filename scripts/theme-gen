@@ -597,6 +597,28 @@ def _spicetify_run(spicetify, *args, timeout=240):
                           text=True, timeout=timeout)
 
 
+def ensure_js_helper(spicetify):
+    """Make jsHelper/ visible to a bare spicetify release binary.
+
+    A release binary run from ~/.local/bin looks for jsHelper next to
+    itself. Without it, apply still returns 0 but injects index.html
+    references to helper/*.js that were never copied, so Spotify shows
+    the loading dots instead of the UI. Symlink the user config copy.
+    """
+    binary_dir = Path(spicetify).resolve().parent
+    target = binary_dir / "jsHelper"
+    if target.exists():
+        return
+    source = HOME / ".config/spicetify/jsHelper"
+    if not source.is_dir() or not os.access(binary_dir, os.W_OK):
+        return
+    try:
+        target.symlink_to(source, target_is_directory=True)
+        log(f"spicetify: linked missing {target} -> {source}")
+    except OSError as exc:
+        log(f"spicetify: could not link jsHelper: {exc}")
+
+
 def spicetify_sync(spicetify):
     """Apply the scheme, recovering automatically after a Spotify update.
 
@@ -605,6 +627,7 @@ def spicetify_sync(spicetify):
     state"). Re-backup once and retry; only that failure is treated as
     recoverable.
     """
+    ensure_js_helper(spicetify)
     proc = _spicetify_run(spicetify, "apply", "--no-restart")
     out = (proc.stdout or "") + (proc.stderr or "")
     lowered = out.lower()
