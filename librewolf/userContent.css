@@ -4,19 +4,19 @@
     --tabs-border-radius: 0 !important;
     --btn-border-radius: 0 !important;
 
-    --s-frame-bg: #2d3120 !important;
-    --s-frame-fg: #e3e3d7 !important;
-    --s-toolbar-bg: #2d3120 !important;
-    --s-toolbar-fg: #e3e3d7 !important;
-    --s-toolbar-border: #3c4130 !important;
-    --s-popup-bg: #2d3120 !important;
-    --s-popup-fg: #e3e3d7 !important;
-    --s-popup-border: #3c4130 !important;
+    --s-frame-bg: #282828 !important;
+    --s-frame-fg: #EBE6DF !important;
+    --s-toolbar-bg: #282828 !important;
+    --s-toolbar-fg: #EBE6DF !important;
+    --s-toolbar-border: #333333 !important;
+    --s-popup-bg: #282828 !important;
+    --s-popup-fg: #EBE6DF !important;
+    --s-popup-border: #333333 !important;
 
-    --tabs-normal-fg: #c6c8b8 !important;
-    --s-act-el-bg: #3c4130 !important;
-    --s-act-el-fg: #e3e3d7 !important;
-    --s-act-el-border: #b9cf83 !important;
-    --s-accent: #b9cf83 !important;
+    --tabs-normal-fg: #C8BFAE !important;
+    --s-act-el-bg: #333333 !important;
+    --s-act-el-fg: #EBE6DF !important;
+    --s-act-el-border: #5F9E8B !important;
+    --s-accent: #5F9E8B !important;
   }
 }

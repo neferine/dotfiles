@@ -49,24 +49,24 @@
 }
 
 :root {
-  --toolbox-background-color: #2d3120 !important;
-  --toolbox-text-color: #e3e3d7 !important;
-  --toolbar-background-color: #2d3120 !important;
-  --toolbar-text-color: #e3e3d7 !important;
-  --panel-background-color: #2d3120 !important;
-  --panel-text-color: #e3e3d7 !important;
-  --panel-border-color: #3c4130 !important;
+  --toolbox-background-color: #282828 !important;
+  --toolbox-text-color: #EBE6DF !important;
+  --toolbar-background-color: #282828 !important;
+  --toolbar-text-color: #EBE6DF !important;
+  --panel-background-color: #282828 !important;
+  --panel-text-color: #EBE6DF !important;
+  --panel-border-color: #333333 !important;
 
-  --sidebar-background-color: #2d3120 !important;
-  --sidebar-text-color: #e3e3d7 !important;
+  --sidebar-background-color: #282828 !important;
+  --sidebar-text-color: #EBE6DF !important;
 
-  --toolbar-field-background-color: #3c4130 !important;
-  --toolbar-field-background-color-focus: #3c4130 !important;
-  --toolbar-field-text-color: #e3e3d7 !important;
-  --toolbar-field-text-color-focus: #e3e3d7 !important;
-  --toolbar-field-border-color-focus: #b9cf83 !important;
-  --urlbar-background-color: #3c4130 !important;
-  --urlbar-background-color-focus: #3c4130 !important;
+  --toolbar-field-background-color: #333333 !important;
+  --toolbar-field-background-color-focus: #333333 !important;
+  --toolbar-field-text-color: #EBE6DF !important;
+  --toolbar-field-text-color-focus: #EBE6DF !important;
+  --toolbar-field-border-color-focus: #5F9E8B !important;
+  --urlbar-background-color: #333333 !important;
+  --urlbar-background-color-focus: #333333 !important;
 
-  --focus-outline-color: #b9cf83 !important;
+  --focus-outline-color: #5F9E8B !important;
 }
