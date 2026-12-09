@@ -34,7 +34,9 @@ Writes (atomically, with backups under ~/.local/state/theme/backup-*):
   ~/.config/librewolf/<profile>/chrome/userChrome.css and userContent.css
                                                  (colour custom properties)
 Then validates the i3 config, reloads i3, and runs `spicetify apply
---no-restart` when the Spotify colours changed. A running Emacs daemon
+--no-restart` when the Spotify colours changed (re-running `backup
+apply` once if a Spotify update left its backup version mismatched).
+A running Emacs daemon
 reloads the generated theme immediately. Ghostty picks the new palette
 up on its config-reload keybind (Ctrl+Shift+,) or new windows;
 launchers, Thunar/GTK apps, Zed and LibreWolf pick it up on
@@ -577,11 +579,48 @@ def acquire_lock():
 
 
 def find_spicetify():
-    """Find spicetify even when launched from a minimal PATH (xwallpaper)."""
-    for candidate in (shutil.which("spicetify"), HOME / ".local/bin/spicetify"):
+    """Find spicetify even when launched from a minimal PATH (xwallpaper).
+
+    Prefer the packaged binary: it ships the jsHelper/ files, whereas a
+    bare release binary in ~/.local/bin logs "jsHelper ... no such file"
+    during apply.
+    """
+    for candidate in ("/usr/bin/spicetify", shutil.which("spicetify"),
+                      HOME / ".local/bin/spicetify"):
         if candidate and Path(candidate).is_file():
             return str(candidate)
     return None
+
+
+def _spicetify_run(spicetify, *args, timeout=240):
+    return subprocess.run([spicetify, *args], capture_output=True,
+                          text=True, timeout=timeout)
+
+
+def spicetify_sync(spicetify):
+    """Apply the scheme, recovering automatically after a Spotify update.
+
+    A Spotify update replaces the app files, so Spicetify sees a version
+    mismatch with its backup and refuses to apply ("client is in stock
+    state"). Re-backup once and retry; only that failure is treated as
+    recoverable.
+    """
+    proc = _spicetify_run(spicetify, "apply", "--no-restart")
+    out = (proc.stdout or "") + (proc.stderr or "")
+    lowered = out.lower()
+    if proc.returncode != 0 and (
+            "backup version" in lowered or "stock state" in lowered
+            or "backup apply" in lowered):
+        log("spicetify: Spotify updated; re-backing up and re-applying")
+        proc = _spicetify_run(spicetify, "backup", "apply",
+                              "--no-restart", timeout=300)
+        if proc.returncode == 0:
+            proc = _spicetify_run(spicetify, "apply", "--no-restart")
+            out = (proc.stdout or "") + (proc.stderr or "")
+    clean = re.sub(r"\x1b\[[0-9;]*m", "", out).strip().splitlines()
+    detail = f": {clean[-1]}" if proc.returncode != 0 and clean else ""
+    log(f"spicetify apply rc={proc.returncode}{detail}")
+    return proc.returncode
 
 
 def reload_emacs_theme():
@@ -717,10 +756,7 @@ def main():
         spicetify = find_spicetify()
         if spicetify:
             try:
-                proc = subprocess.run(
-                    [spicetify, "apply", "--no-restart"],
-                    capture_output=True, text=True, timeout=120)
-                log(f"spicetify apply rc={proc.returncode}")
+                spicetify_sync(spicetify)
             except Exception as exc:
                 log(f"spicetify apply skipped: {exc}")
         else:
