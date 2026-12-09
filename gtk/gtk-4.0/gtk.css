@@ -1,0 +1,8 @@
+/* GTK4 user CSS: square window corners (no CSD rounding). */
+window,
+window.csd,
+window.solid-csd,
+decoration {
+  border-radius: 0;
+  box-shadow: none;
+}

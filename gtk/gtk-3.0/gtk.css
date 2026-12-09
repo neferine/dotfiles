@@ -1,11 +1,18 @@
-@define-color bg          #2d3120;
-@define-color deep_teal   #3b4d0f;
-@define-color warm_teal   #b9cf83;
-@define-color greige      #e3e3d7;
-@define-color stone       #c6c8b8;
-@define-color misted      #a6b18b;
-@define-color button_bg   #3c4130;
-@define-color ember       #dd6d5f;
+@define-color bg          #282828;
+@define-color deep_teal   #1F5A5C;
+@define-color warm_teal   #5F9E8B;
+@define-color greige      #EBE6DF;
+@define-color stone       #C8BFAE;
+@define-color misted      #8EA3A0;
+@define-color button_bg   #333333;
+@define-color ember       #B95538;
+
+/* Square corners: no client-side decoration rounding. */
+decoration,
+window.csd {
+  border-radius: 0;
+  box-shadow: none;
+}
 
 window {
   background-color: @bg;
