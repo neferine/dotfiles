@@ -1,0 +1,21 @@
+#!/bin/sh
+# Waybar "now playing" text for Spotify.
+
+title=$(playerctl -p spotify metadata title 2>/dev/null) || exit 0
+[ -n "$title" ] || exit 0
+
+artist=$(playerctl -p spotify metadata artist 2>/dev/null)
+status=$(playerctl -p spotify status 2>/dev/null)
+
+case "$status" in
+    Playing) icon="❚❚" ;;
+    *)       icon="▶" ;;
+esac
+
+if [ -n "$artist" ]; then
+    text="$artist - $title"
+else
+    text="$title"
+fi
+
+printf '%s %s\n' "$icon" "$(printf '%s' "$text" | cut -c1-45)"

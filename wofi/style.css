@@ -1,0 +1,42 @@
+* {
+    font-family: "Iosevka Nerd Font";
+    font-size: 11pt;
+}
+
+window {
+    background: #282828;
+    border: 1px solid #5F9E8B;
+    border-radius: 6px;
+}
+
+#input {
+    margin: 6px;
+    padding: 6px;
+    background: #1a1715;
+    color: #EBE6DF;
+    border: 1px solid #333333;
+    border-radius: 4px;
+}
+
+#inner-box {
+    margin: 6px;
+}
+
+#entry {
+    padding: 6px;
+}
+
+#entry:selected {
+    background: #5F9E8B;
+    color: #EBE6DF;
+    border-radius: 4px;
+}
+
+#text {
+    color: #EBE6DF;
+    margin: 0 6px;
+}
+
+#text:selected {
+    color: #EBE6DF;
+}

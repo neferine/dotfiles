@@ -1,0 +1,9 @@
+show=drun
+prompt=Run
+width=600
+height=400
+location=center
+allow_images=true
+image_size=24
+insensitive=true
+matching=fuzzy

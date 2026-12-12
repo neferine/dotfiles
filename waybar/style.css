@@ -1,0 +1,81 @@
+@import url("colors.css");
+
+* {
+    border: none;
+    border-radius: 0;
+    font-family: "Iosevka Nerd Font";
+    font-size: 10pt;
+    min-height: 0;
+}
+
+window#waybar {
+    background: @bg_bar;
+    color: @fg;
+}
+
+.modules-left,
+.modules-center,
+.modules-right {
+    padding: 0 8px;
+}
+
+#workspaces button {
+    padding: 0 6px;
+    background: transparent;
+    color: @faded;
+    border-bottom: 2px solid transparent;
+}
+
+#workspaces button.focused {
+    color: @accent;
+    border-bottom-color: @accent;
+}
+
+#workspaces button.urgent {
+    color: @urgent;
+}
+
+#workspaces button:hover {
+    background: @bg_surface;
+    color: @fg;
+}
+
+#window {
+    color: @fg;
+    padding: 0 8px;
+}
+
+#clock,
+#battery,
+#network,
+#pulseaudio,
+#tray,
+#custom-uptime,
+#custom-spotify {
+    padding: 0 8px;
+    color: @fg;
+}
+
+#custom-spotify {
+    color: @accent;
+}
+
+#battery.warning {
+    color: @fg_muted;
+}
+
+#battery.critical {
+    color: @urgent;
+}
+
+#pulseaudio.muted {
+    color: @faded;
+}
+
+#network.disconnected {
+    color: @urgent;
+}
+
+#tray {
+    padding-right: 4px;
+}

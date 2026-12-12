@@ -1,0 +1,14 @@
+font=Iosevka Nerd Font 10
+background-color=#282828ee
+text-color=#EBE6DFff
+border-color=#5F9E8Bff
+progress-color=over #5F9E8Bff
+border-size=2
+border-radius=6
+padding=10
+margin=8
+width=360
+height=120
+max-visible=5
+anchor=top-right
+default-timeout=8000

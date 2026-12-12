@@ -1,0 +1,38 @@
+#!/bin/sh
+# Set the Sway wallpaper with swaybg and remember it for the next login.
+# Usage: sway-wallpaper [image]
+set -eu
+
+state_dir="${XDG_STATE_HOME:-$HOME/.local/state}/wallpaper"
+state_file="$state_dir/current"
+img="${1:-}"
+
+if [ -z "$img" ] && [ -f "$state_file" ]; then
+    img="$(cat "$state_file")"
+fi
+
+if [ -z "$img" ] || [ ! -f "$img" ]; then
+    for candidate in \
+        "$HOME/Pictures/Wallpapers/nefwal.png" \
+        "$HOME/Pictures/Wallpapers/lotus.png"; do
+        if [ -f "$candidate" ]; then
+            img="$candidate"
+            break
+        fi
+    done
+fi
+
+[ -n "$img" ] && [ -f "$img" ] || exit 0
+
+abs="$(CDPATH= cd -- "$(dirname -- "$img")" && pwd)/$(basename -- "$img")"
+
+pkill -x swaybg 2>/dev/null || true
+setsid -f swaybg -m fill -i "$abs" >/dev/null 2>&1
+
+mkdir -p "$state_dir"
+printf '%s\n' "$abs" > "$state_file"
+
+# Keep the theme generator in sync now that it has Sway/Waybar output.
+if [ -x "$HOME/.local/bin/theme-gen" ]; then
+    "$HOME/.local/bin/theme-gen" "$abs" >/dev/null 2>&1 &
+fi

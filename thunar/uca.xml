@@ -17,7 +17,7 @@
 	<name>Set Wallpaper</name>
 	<submenu></submenu>
 	<unique-id>1796532414129469-2</unique-id>
-	<command>xwallpaper --zoom %f</command>
+	<command>sh -c 'exec "$HOME/.local/bin/sway-wallpaper" "$1"' sh %f</command>
 	<description>Set this image as wallpaper</description>
 	<range></range>
 	<patterns>*</patterns>

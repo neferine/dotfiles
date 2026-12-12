@@ -119,15 +119,12 @@ source $ZSH/oh-my-zsh.sh
 alias vi="nvim"
 alias me="fastfetch"
 
-# Dimming below the 5% hardware floor: amdgpu_bl2 clamps actual_brightness
-# to 3276 (5%), so anything darker needs software. Plain --brightness 0.3
-# scales the whole LUT down (banding, washed-out colour/contrast); pairing
-# brightness with --gamma 0.75 stretches midtones back out. Tune: shadows
-# too black -> gamma 0.85; still washed out -> gamma 0.65.
-alias dim='xrandr --output eDP --brightness 0.45 --gamma 0.75:0.75:0.75'
-alias dimmer='xrandr --output eDP --brightness 0.25 --gamma 0.75:0.75:0.75'
-alias darkest='xrandr --output eDP --brightness 0.12 --gamma 0.75:0.75:0.75'
-alias normal='xrandr --output eDP --brightness 1 --gamma 1:1:1'
+# Backlight control on Wayland. xrandr --brightness/gamma does not work
+# under Sway; use the hardware backlight via brightnessctl instead.
+alias dim='brightnessctl -q set 45%'
+alias dimmer='brightnessctl -q set 25%'
+alias darkest='brightnessctl -q set 12%'
+alias normal='brightnessctl -q set 100%'
 
 # To customize prompt, run `p10k configure` or edit ~/.p10k.zsh.
 [[ ! -f ~/.p10k.zsh ]] || source ~/.p10k.zsh

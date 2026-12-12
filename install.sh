@@ -5,12 +5,15 @@ DOTFILES="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 BACKUP="$HOME/.dotfiles-backup/$(date +%Y%m%d-%H%M%S)"
 
 PACKAGES=(
-    picom
+    sway swaybg swayidle swaylock waybar mako wofi
+    grim slurp wl-clipboard kanshi wlr-randr
+    xdg-desktop-portal-wlr polkit-gnome
+    qt5-wayland qt6-wayland xwayland
     ghostty zed emacs librewolf
-    flameshot thunar thunar-archive-plugin thunar-volman gvfs
-    brightnessctl playerctl fzf dex xss-lock xwallpaper
+    thunar thunar-archive-plugin thunar-volman gvfs
+    brightnessctl playerctl fzf
     pipewire pipewire-pulse pipewire-alsa pipewire-jack wireplumber libpulse
-    networkmanager bluez bluez-utils pavucontrol
+    networkmanager network-manager-applet bluez bluez-utils pavucontrol
     matugen spotify-launcher polkit
     xdg-desktop-portal xdg-desktop-portal-gtk xdg-utils
     noto-fonts noto-fonts-cjk ttf-iosevka-nerd
@@ -18,8 +21,8 @@ PACKAGES=(
     git base-devel wget
 )
 
-AUR_PACKAGES=(i3lock-color spicetify-cli papirus-folders)
-AUR_COMMANDS=(i3lock spicetify papirus-folders)
+AUR_PACKAGES=(spicetify-cli papirus-folders)
+AUR_COMMANDS=(spicetify papirus-folders)
 
 usage() {
     cat <<'EOF'
@@ -151,10 +154,13 @@ link_pkg() {
 link_dotfiles() {
     link_pkg "$DOTFILES/bash" "$HOME"
     link_pkg "$DOTFILES/zsh" "$HOME"
+    # Kept for XWayland apps that still read the X cursor resource.
     link_file "$DOTFILES/xorg/.Xresources" "$HOME/.Xresources"
-    link_pkg "$DOTFILES/i3" "$HOME/.config/i3"
-    link_pkg "$DOTFILES/i3status" "$HOME/.config/i3status"
-    link_pkg "$DOTFILES/i3blocks" "$HOME/.config/i3blocks"
+    link_pkg "$DOTFILES/sway" "$HOME/.config/sway"
+    link_pkg "$DOTFILES/waybar" "$HOME/.config/waybar"
+    link_pkg "$DOTFILES/wofi" "$HOME/.config/wofi"
+    link_pkg "$DOTFILES/mako" "$HOME/.config/mako"
+    link_pkg "$DOTFILES/swaylock" "$HOME/.config/swaylock"
     link_pkg "$DOTFILES/ghostty" "$HOME/.config/ghostty"
     link_pkg "$DOTFILES/emacs" "$HOME/.config/emacs"
     link_pkg "$DOTFILES/scripts" "$HOME/.local/bin"
@@ -166,11 +172,9 @@ link_dotfiles() {
     link_pkg "$DOTFILES/gtk/gtk-4.0" "$HOME/.config/gtk-4.0"
     link_pkg "$DOTFILES/zed" "$HOME/.config/zed"
     link_pkg "$DOTFILES/spicetify" "$HOME/.config/spicetify"
-    link_pkg "$DOTFILES/picom" "$HOME/.config/picom"
-    link_pkg "$DOTFILES/flameshot" "$HOME/.config/flameshot"
     link_pkg "$DOTFILES/fastfetch" "$HOME/.config/fastfetch"
     # librewolf/ is linked manually into the profile's chrome/ dir.
-    # xorg/ installs to /etc via xorg/install.sh.
+    # Legacy i3/X11 configs stay in the repo but are not linked on this branch.
 }
 
 INSTALL_PACKAGES=1

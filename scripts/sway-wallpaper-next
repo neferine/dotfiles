@@ -1,0 +1,58 @@
+#!/usr/bin/env python3
+"""Cycle wallpapers in ~/Pictures/Wallpapers, left to right (or reverse).
+
+Usage: sway-wallpaper-next [next|prev]   (default: next)
+
+Finds the currently remembered wallpaper in the sorted list of images in
+~/Pictures/Wallpapers, moves one step (wrapping around at the ends), and
+applies the target through ~/.local/bin/sway-wallpaper so the choice is
+remembered across restarts/logins.
+"""
+import subprocess
+import sys
+from pathlib import Path
+
+WALL_DIR = Path.home() / "Pictures" / "Wallpapers"
+STATE = Path.home() / ".local/state/wallpaper/current"
+WRAPPER = Path.home() / ".local/bin/sway-wallpaper"
+EXTS = {".png", ".jpg", ".jpeg", ".gif", ".bmp", ".webp"}
+
+
+def main():
+    direction = sys.argv[1] if len(sys.argv) > 1 else "next"
+    if direction not in ("next", "prev"):
+        direction = "next"
+    if not WALL_DIR.is_dir():
+        return
+    files = sorted(
+        (p for p in WALL_DIR.iterdir()
+         if p.is_file() and p.suffix.lower() in EXTS),
+        key=lambda p: p.name,
+    )
+    if not files:
+        return
+
+    current = STATE.read_text().strip() if STATE.exists() else ""
+    cur_name = Path(current).name if current else ""
+    idx = -1
+    for i, p in enumerate(files):
+        if current and (str(p) == current or p.name == cur_name):
+            idx = i
+            break
+
+    if idx == -1:
+        target = files[0] if direction == "next" else files[-1]
+    elif direction == "next":
+        target = files[(idx + 1) % len(files)]
+    else:
+        target = files[(idx - 1) % len(files)]
+
+    try:
+        subprocess.run([str(WRAPPER), str(target)], check=False)
+    except OSError:
+        subprocess.run(["swaybg", "-m", "fill", "-i", str(target)],
+                       check=False)
+
+
+if __name__ == "__main__":
+    main()

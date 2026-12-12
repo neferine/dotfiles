@@ -101,7 +101,7 @@ icon = "\uF186"
 
 [[modules.choices]]
 label = "lock"
-cmd = "~/.local/bin/i3lock-themed"
+cmd = "swaylock -f"
 icon = "\uF023"
 
 [[modules]]
